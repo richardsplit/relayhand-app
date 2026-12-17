@@ -1,0 +1,13 @@
+{
+  "name": "relayhand",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dispatch server and operator console for remote robot operators",
+  "scripts": {
+    "start": "node server.js",
+    "sim": "node robot-sim.js",
+    "dev": "node server.js & sleep 1 && node robot-sim.js",
+    "test": "node test/e2e.js"
+  },
+  "dependencies": { "ws": "^8.18.0" }
+}
