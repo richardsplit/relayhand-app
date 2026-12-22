@@ -1,0 +1,14 @@
+# Copy the three values the owner dashboard shows when you add the robot.
+relayhand_agent:
+  ros__parameters:
+    dispatch_url: "ws://localhost:8080/ws"   # wss://your-server/ws in production
+    robot_id: ""
+    robot_key: ""
+    model: "SO-100 arm"
+    site: "Sofia BG"
+    twist_frame: "base_link"     # frame for ~/cmd_twist
+    linear_speed: 0.05           # m/s while a key is held, one press = one step
+    step_duration: 0.25          # s of motion per key press (0.05 x 0.25 = 12.5 mm)
+    publish_rate: 50.0           # Hz for ~/cmd_twist while moving
+    state_rate: 5.0              # Hz for telemetry to the operator
+    max_joints: 12

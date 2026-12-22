@@ -1,0 +1,30 @@
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#1f2327);--ink:light-dark(#0b0d0f,#eef1f3);--mute:light-dark(#56606a,#9aa4ad);--line:light-dark(#c3cad0,#2e343a);--red:#e8251a;--ok:light-dark(#0f7a3e,#3fcf7f);--warn:light-dark(#9a5b00,#f0b450);--soft:light-dark(#eef1f3,#252a2f)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1{font-size:20px;margin:0}h2{font-size:18px;margin:0 0 12px}h3{font-size:16px;margin:0 0 10px}
+button,input,select{font:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+a{color:inherit}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;padding:12px max(3vw,16px);background:#0b0d0f;color:#fff}
+.logo{display:inline-block;width:12px;height:12px;background:var(--red);margin-right:8px;border-radius:2px}
+.top .r{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.btn{border:0;border-radius:7px;padding:10px 14px;min-height:44px;background:var(--ink);color:var(--panel);font-weight:600}
+.btn.red{background:var(--red);color:#fff}.btn.ghost{background:transparent;color:inherit;border:1px solid var(--line)}
+.btn.small{min-height:32px;padding:4px 10px;font-size:13px}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.pill{font-size:13px;padding:3px 9px;border-radius:99px;background:var(--soft);color:var(--ink);border:1px solid var(--line);white-space:nowrap}
+.pill.red{background:var(--red);color:#fff;border-color:var(--red)}.pill.ok{background:var(--ok);color:#fff;border-color:var(--ok)}
+.pill.warn{background:var(--warn);color:#000;border-color:var(--warn)}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
+input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:7px;background:var(--soft);color:var(--ink);min-height:44px}
+.err{color:var(--red);font-weight:600;min-height:1.5em;margin:10px 0 0}
+.mute{color:var(--mute)}
+.empty{color:var(--mute);padding:16px;text-align:center}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600;font-size:13px}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}

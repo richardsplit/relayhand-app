@@ -46,7 +46,7 @@ main{padding:18px max(3vw,16px) 40px;max-width:1400px;margin:0 auto;display:grid
 <body>
 <header class="top">
   <h1><span class="logo"></span>Relayhand</h1><span>Operator console</span>
-  <div class="r"><span class="pill" id="conn">Connecting</span><span class="pill" id="rtt">— ms</span><span class="pill" id="fleet">0 robots</span></div>
+  <div class="r"><span id="who"></span><button class="btn ghost" id="signout" style="min-height:32px;padding:4px 10px;color:#fff">Sign out</button><span class="pill" id="conn">Connecting</span><span class="pill" id="rtt">— ms</span><span class="pill" id="fleet">0 robots</span></div>
 </header>
 <main>
   <div class="card"><h3>Help queue <span class="pill" id="qcount">0</span></h3><div id="queue"></div></div>
@@ -54,11 +54,11 @@ main{padding:18px max(3vw,16px) 40px;max-width:1400px;margin:0 auto;display:grid
     <div class="hud"><strong id="sesTitle">No active session</strong><span class="pill" id="timer">00:00</span></div>
     <div class="fig"><svg id="scene" viewBox="0 0 400 250" role="img" aria-label="Robot camera view"></svg></div>
     <div class="hud">
-      <div class="pad" id="pad"><span></span><button data-d="up" aria-label="Up">↑</button><span></span>
+      <div class="pad" id="pad"><button data-d="forward" aria-label="Forward (W)" title="Forward (W)">⤒</button><button data-d="up" aria-label="Up">↑</button><button data-d="back" aria-label="Back (S)" title="Back (S)">⤓</button>
         <button data-d="left" aria-label="Left">←</button><button data-d="down" aria-label="Down">↓</button><button data-d="right" aria-label="Right">→</button></div>
       <div class="acts"><button class="btn" id="grip" disabled>Grip</button><button class="btn red" id="handback" disabled>Hand back to autonomy</button><button class="btn ghost" id="escalate" disabled>Escalate</button></div>
     </div>
-    <small id="hint">Accept a request from the queue to start. Arrow keys move, Space grips.</small>
+    <small id="hint">Accept a request from the queue to start. Arrow keys move, W and S move forward and back, Space grips, Esc stops.</small>
   </div>
   <div class="card">
     <h3>Your shift</h3>
@@ -73,13 +73,14 @@ main{padding:18px max(3vw,16px) 40px;max-width:1400px;margin:0 auto;display:grid
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let ws,queue=[],ses=null,st=null,n=0,acked=0,skew=0,episodes=[];
+let ws,queue=[],ses=null,st=null,n=0,acked=0,skew=0,episodes=[],me=null;
+const isSim=s=>s&&typeof s.x==='number'&&s.item;
 const tx=m=>ws&&ws.readyState===1&&ws.send(JSON.stringify(m));
 
 function connect(){
   ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
-  ws.onopen=()=>{$('conn').textContent='Online';$('conn').className='pill ok';tx({type:'hello',role:'operator',name:'Operator'})};
-  ws.onclose=()=>{$('conn').textContent='Offline, retrying';$('conn').className='pill red';if(ses){ses=null;st=null;ui()}setTimeout(connect,1500)};
+  ws.onopen=()=>{$('conn').textContent='Online';$('conn').className='pill ok';tx({type:'hello',role:'operator'})};
+  ws.onclose=e=>{if(e.code===4001){location.href='/login.html';return}$('conn').textContent='Offline, retrying';$('conn').className='pill red';if(ses){ses=null;st=null;ui()}setTimeout(connect,1500)};
   ws.onmessage=e=>{const m=JSON.parse(e.data);(on[m.type]||(()=>{}))(m)};
 }
 const on={
@@ -97,17 +98,29 @@ setInterval(()=>tx({type:'ping',t:performance.now()}),2000);
 
 function renderQ(){$('qcount').textContent=queue.length;const now=Date.now()+skew;
   $('queue').innerHTML=queue.length?queue.map(q=>{const left=q.slaSec-Math.floor((now-q.createdAt)/1000);
-    return `<div class="req ${left<=0?'late':left<30?'hot':''}"><div class="row"><b>${esc(q.model)}</b><span class="sla">${left<=0?'SLA missed':Math.floor(left/60)+':'+String(left%60).padStart(2,'0')}</span></div>
-    <small>${esc(q.robotId)} · ${esc(q.site)}</small><small>${esc(q.reason)}</small>
+    return `<div class="req ${left<=0?'late':left<30?'hot':''}"><div class="row"><b>${esc(q.name||q.robotId)}</b><span class="sla">${left<=0?'SLA missed':Math.floor(left/60)+':'+String(left%60).padStart(2,'0')}</span></div>
+    <small>${esc(q.model)} · ${esc(q.site)}</small><small>${esc(q.reason)}</small>
     <div class="row" style="margin-top:6px"><span>€${q.pay.toFixed(2)}</span><button class="btn" data-acc="${esc(q.id)}" ${ses?'disabled':''}>Accept</button></div></div>`}).join(''):'<div class="empty">Queue clear.</div>'}
 $('queue').addEventListener('click',e=>{const b=e.target.closest('[data-acc]');if(b&&!ses)tx({type:'accept',requestId:b.dataset.acc})});
 
-function ui(){const on=!!ses;$('grip').disabled=!on;$('escalate').disabled=!on;$('handback').disabled=!(on&&st&&st.placed);
-  $('grip').textContent=st&&st.hold?'Release':'Grip';
-  $('sesTitle').textContent=on?`${ses.robot.model} · ${ses.robot.id} · ${ses.robot.site}`:'No active session';
-  $('hint').textContent=!on?'Accept a request from the queue to start. Arrow keys move, Space grips.':st&&st.placed?'Placed. Hand the robot back to autonomy to close the session.':'Move over the red item, grip it, carry it to the green tote and release.'}
+function ui(){const on=!!ses,sim=isSim(st);$('grip').disabled=!on;$('escalate').disabled=!on;$('handback').disabled=!(on&&(!sim||st.placed));
+  $('grip').textContent=st&&(st.hold||st.gripper)?'Release':'Grip';
+  $('sesTitle').textContent=on?`${ses.robot.name||ses.robot.id} · ${ses.robot.model} · ${ses.robot.site}`:'No active session';
+  $('hint').textContent=!on?'Accept a request from the queue to start. Arrow keys move, W and S move forward and back, Space grips, Esc stops.'
+    :!sim?'Live robot. Each key press moves the arm one short step. Hand back when the stuck step is done.'
+    :st.placed?'Placed. Hand the robot back to autonomy to close the session.':'Move over the red item, grip it, carry it to the green tote and release.'}
+function telemetry(s){
+  const rows=[];
+  if(s.mode)rows.push(['Mode',s.mode]);
+  if('gripper' in s)rows.push(['Gripper',s.gripper?'closed':'open']);
+  for(const [k,v] of Object.entries(s.joints||{}).slice(0,10))rows.push([k,(+v).toFixed(3)]);
+  if(s.pose)for(const k of ['x','y','z'])if(k in s.pose)rows.push(['Tool '+k,(+s.pose[k]).toFixed(3)+' m']);
+  return `<rect width="400" height="250" fill="#20262d"/><text x="10" y="18" fill="#e8251a" font-size="11">● REC</text>
+  <text x="200" y="22" fill="#9aa4ad" font-size="11" text-anchor="middle">Live telemetry (video not connected yet)</text>`+
+  rows.map((r,i)=>`<text x="40" y="${48+i*18}" fill="#9aa4ad" font-size="12">${esc(r[0])}</text><text x="360" y="${48+i*18}" fill="#eef1f3" font-size="12" text-anchor="end" font-family="monospace">${esc(r[1])}</text>`).join('')}
 function draw(){const s=$('scene');
   if(!st){s.innerHTML='<text x="200" y="128" fill="#9aa4ad" font-size="14" text-anchor="middle">Camera feed starts when you accept a request</text>';return}
+  if(!isSim(st)){s.innerHTML=telemetry(st);return}
   const x=+st.x,y=+st.y,ix=+st.item.x,iy=+st.item.y,g=st.hold;
   s.innerHTML=`<rect width="400" height="250" fill="#20262d"/>
   <rect x="30" y="150" width="160" height="80" rx="6" fill="#3a4450" stroke="#56606a"/><rect x="38" y="156" width="144" height="68" rx="4" fill="#2b333c"/>
@@ -124,10 +137,13 @@ document.querySelectorAll('#pad button').forEach(b=>b.addEventListener('click',(
 $('grip').addEventListener('click',()=>cmd({action:'grip'}));
 $('handback').addEventListener('click',()=>tx({type:'handback'}));
 $('escalate').addEventListener('click',()=>tx({type:'escalate'}));
-addEventListener('keydown',e=>{if(!ses)return;const d={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'}[e.key];
-  if(d){e.preventDefault();cmd({action:'move',dir:d})}else if(e.key===' '){e.preventDefault();cmd({action:'grip'})}});
+addEventListener('keydown',e=>{if(!ses)return;const d={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',w:'forward',s:'back',W:'forward',S:'back'}[e.key];
+  if(d){e.preventDefault();cmd({action:'move',dir:d})}else if(e.key===' '){e.preventDefault();cmd({action:'grip'})}else if(e.key==='Escape')cmd({action:'stop'})});
+$('signout').addEventListener('click',async()=>{await fetch('/api/logout',{method:'POST'});location.href='/login.html'});
 setInterval(()=>{renderQ();if(ses){const t=Math.round((Date.now()-ses.t0)/1000);$('timer').textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}else $('timer').textContent='00:00'},1000);
-draw();connect();
+fetch('/api/me').then(r=>r.ok?r.json():Promise.reject()).then(d=>{me=d.user;
+  if(me.role==='owner'){location.href='/owner.html';return}
+  $('who').textContent=me.name;draw();connect()}).catch(()=>location.href='/login.html');
 }
 </script>
 </body>
