@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · Relayhand</title>
+<link rel="stylesheet" href="/app.css">
+<style>
+main{max-width:420px;margin:6vh auto;padding:0 16px}
+.tabs{display:flex;gap:6px;margin-bottom:6px}
+.tabs button{flex:1;border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:7px;min-height:44px;font-weight:600}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--panel)}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.roles label{margin:0;font-weight:500;border:1px solid var(--line);border-radius:7px;padding:10px;display:flex;gap:8px;align-items:flex-start;cursor:pointer;background:var(--soft)}
+.roles input{width:auto;min-height:0;margin-top:4px}
+.roles small{display:block;color:var(--mute)}
+form .btn{width:100%;margin-top:16px}
+</style>
+</head>
+<body>
+<header class="top"><h1><span class="logo"></span>Relayhand</h1></header>
+<main>
+  <div class="card">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tIn" aria-selected="true">Sign in</button>
+      <button role="tab" id="tUp" aria-selected="false">Create account</button>
+    </div>
+    <form id="f" novalidate>
+      <div id="upOnly" hidden>
+        <label>I am</label>
+        <div class="roles">
+          <label><input type="radio" name="role" value="operator" checked><span>An operator<small>I drive robots remotely</small></span></label>
+          <label><input type="radio" name="role" value="owner"><span>A robot owner<small>My robots get help</small></span></label>
+        </div>
+        <label for="name">Name</label><input id="name" autocomplete="name" maxlength="40">
+      </div>
+      <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+      <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required minlength="8">
+      <div id="codeRow" hidden><label for="code">Invite code</label><input id="code" autocomplete="off"></div>
+      <button class="btn red" id="go">Sign in</button>
+      <p class="err" id="err" role="alert"></p>
+    </form>
+  </div>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+let mode='in',needCode=false;
+const home=u=>location.href=u.role==='owner'?'/owner.html':'/';
+fetch('/api/me').then(r=>r.ok&&r.json()).then(d=>d&&home(d.user));
+fetch('/api/config').then(r=>r.json()).then(c=>{needCode=c.signupCode;setMode(mode)});
+function setMode(m){mode=m;const up=m==='up';
+  $('tIn').setAttribute('aria-selected',!up);$('tUp').setAttribute('aria-selected',up);
+  $('upOnly').hidden=!up;$('codeRow').hidden=!(up&&needCode);
+  $('pw').autocomplete=up?'new-password':'current-password';
+  $('go').textContent=up?'Create account':'Sign in';$('err').textContent=''}
+$('tIn').onclick=()=>setMode('in');$('tUp').onclick=()=>setMode('up');
+$('f').onsubmit=async e=>{e.preventDefault();$('err').textContent='';$('go').disabled=true;
+  const body={email:$('email').value,password:$('pw').value};
+  if(mode==='up')Object.assign(body,{name:$('name').value,role:document.querySelector('[name=role]:checked').value,code:$('code').value});
+  try{const r=await fetch(mode==='up'?'/api/signup':'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json();if(!r.ok)throw new Error(d.error||'Something went wrong.');home(d.user)}
+  catch(err){$('err').textContent=err.message}finally{$('go').disabled=false}};
+}
+</script>
+</body>
+</html>

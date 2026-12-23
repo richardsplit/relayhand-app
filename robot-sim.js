@@ -6,6 +6,9 @@ const URL = process.env.DISPATCH_URL || 'ws://localhost:8080/ws';
 const COUNT = +(process.env.ROBOTS || 4);
 const STUCK_MS = +(process.env.STUCK_MS || 6000); // average time before a robot gets stuck
 const NET_MS = +(process.env.NET_MS || 0);        // extra one-way delay to imitate a distant site
+// Registered robots: ROBOT_KEYS="rb-1a2b3c4d:rk_...,rb-5e6f:rk_..." (ids and keys from the owner dashboard).
+// Without it the robots join as unregistered sim-01, sim-02 ..., which the server allows only with OPEN_ROBOTS=1.
+const KEYS = (process.env.ROBOT_KEYS || '').split(',').filter(Boolean).map(p => { const i = p.indexOf(':'); return { id: p.slice(0, i), key: p.slice(i + 1) }; });
 
 const MODELS = ['Unitree G1', 'SO-100 arm', 'Franka FR3', 'AgileX Piper'];
 const SITES = ['Frankfurt DE', 'Milan IT', 'Vienna AT', 'Rotterdam NL'];
@@ -19,7 +22,7 @@ function newTask() {
 }
 
 function robot(i) {
-  const id = `sim-${String(i + 1).padStart(2, '0')}`;
+  const id = KEYS[i]?.id || `sim-${String(i + 1).padStart(2, '0')}`;
   const ws = new WebSocket(URL);
   let mode = 'autonomous', st = newTask(), acked = 0, timer = null;
   const tx = m => later(() => ws.readyState === 1 && ws.send(JSON.stringify(m)));
@@ -47,11 +50,12 @@ function robot(i) {
     }
     if (cmd.n) acked = cmd.n;
   };
-  ws.on('open', () => { ws.send(JSON.stringify({ type: 'hello', role: 'robot', id, model: MODELS[i % MODELS.length],
+  ws.on('open', () => { ws.send(JSON.stringify({ type: 'hello', role: 'robot', id, key: KEYS[i]?.key, model: MODELS[i % MODELS.length],
     site: SITES[i % SITES.length], state: st })); planStuck(); });
   ws.on('message', raw => later(() => {
     const m = JSON.parse(raw);
-    if (m.type === 'takeover') { mode = 'teleop'; pushState(); }
+    if (m.type === 'error') console.error(id, m.message);
+    else if (m.type === 'takeover') { mode = 'teleop'; pushState(); }
     else if (m.type === 'cmd' && mode === 'teleop') { apply(m.cmd); pushState(); }
     else if (m.type === 'hold') mode = 'waiting';
     else if (m.type === 'release' || m.type === 'escalated') { mode = 'autonomous'; st = newTask(); planStuck(); }
@@ -62,6 +66,6 @@ function robot(i) {
   return ws;
 }
 
-const all = Array.from({ length: COUNT }, (_, i) => robot(i));
-console.log(`${COUNT} simulated robots connecting to ${URL}`);
+const all = Array.from({ length: KEYS.length || COUNT }, (_, i) => robot(i));
+console.log(`${all.length} simulated robots connecting to ${URL}`);
 module.exports = { all };

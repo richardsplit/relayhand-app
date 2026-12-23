@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Robot owner dashboard · Relayhand</title>
+<link rel="stylesheet" href="/app.css">
+<style>
+main{padding:18px max(3vw,16px) 40px;max-width:1300px;margin:0 auto;display:grid;gap:14px}
+.kpis{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi span{color:var(--mute);font-size:13px;display:block}.kpi b{font-size:24px;font-variant-numeric:tabular-nums}
+.two{display:grid;gap:14px;grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.head h2{margin:0}
+.add{display:grid;gap:0 10px;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;margin-bottom:12px}
+.add .btn{margin-top:8px}
+@media(max-width:700px){.add{grid-template-columns:minmax(0,1fr)}}
+.keybox{border:2px solid var(--warn);border-radius:8px;padding:12px;margin-bottom:12px;background:var(--soft)}
+.keybox code,.keybox pre{font-size:13px;word-break:break-all;white-space:pre-wrap}
+.keybox pre{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px;margin:8px 0}
+.req{border-left:4px solid var(--red);background:var(--soft);border-radius:6px;padding:8px 10px;margin-bottom:8px}
+.req small{display:block;color:var(--mute)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1><span class="logo"></span>Relayhand</h1><span>Robot owner dashboard</span>
+  <div class="r"><span id="who"></span><button class="btn ghost small" id="signout">Sign out</button></div>
+</header>
+<main>
+  <section class="kpis" aria-label="Last 30 days">
+    <div class="kpi"><span>Help requests, 30 days</span><b id="kReq">0</b></div>
+    <div class="kpi"><span>Average wait for an operator</span><b id="kWait">–</b></div>
+    <div class="kpi"><span>Operator minutes</span><b id="kMin">0</b></div>
+    <div class="kpi"><span>Handed back to autonomy</span><b id="kOk">–</b></div>
+    <div class="kpi"><span>Estimated bill, 30 days</span><b id="kBill">€0.00</b></div>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <div class="head"><h2>Your robots</h2><span class="pill" id="online">0 online</span></div>
+      <form class="add" id="addForm">
+        <div><label for="rName">Name</label><input id="rName" placeholder="Picker 1" maxlength="40" required></div>
+        <div><label for="rModel">Model</label><input id="rModel" placeholder="SO-100 arm" maxlength="40"></div>
+        <div><label for="rSite">Site</label><input id="rSite" placeholder="Sofia BG" maxlength="40"></div>
+        <button class="btn red">Add robot</button>
+      </form>
+      <p class="err" id="err" role="alert" style="margin:0"></p>
+      <div id="keybox"></div>
+      <div class="scroll"><table><thead><tr><th>Robot</th><th>Status</th><th>Operator</th><th></th></tr></thead><tbody id="robots"></tbody></table></div>
+    </section>
+    <section class="card">
+      <div class="head"><h2>Waiting for an operator</h2><span class="pill" id="wcount">0</span></div>
+      <div id="waiting"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="head"><h2>Sessions</h2><span class="mute" id="rate"></span></div>
+    <div class="scroll"><table>
+      <thead><tr><th>When</th><th>Robot</th><th>Why it asked</th><th>Operator</th><th class="num">Wait</th><th class="num">Duration</th><th>Outcome</th><th class="num">Cost</th><th>Episode</th></tr></thead>
+      <tbody id="sessions"></tbody>
+    </table></div>
+  </section>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dur=ms=>{const s=Math.round(ms/1000);return s<60?s+' s':Math.floor(s/60)+' min '+String(s%60).padStart(2,'0')+' s'};
+const when=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+const STATUS={autonomous:['Working on its own','ok'],waiting:['Waiting for help','red'],teleop:['Operator driving','warn'],escalated:['Escalated to you','red'],offline:['Offline','']};
+const OUTCOME={handback:['Handed back','ok'],escalated:['Escalated to you','red'],robot_lost:['Robot disconnected','warn'],operator_lost:['Operator disconnected, not billed','warn']};
+const api=async(method,url,body)=>{const r=await fetch(url,{method,headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
+  if(r.status===401){location.href='/login.html';throw new Error('Sign in first.')}
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Something went wrong.');return d};
+
+async function load(){
+  const d=await api('GET','/api/owner/overview');
+  const since=Date.now()-30*864e5, recent=d.sessions.filter(s=>s.endedAt>=since);
+  $('kReq').textContent=recent.length;
+  $('kWait').textContent=recent.length?dur(recent.reduce((a,s)=>a+s.waitedMs,0)/recent.length):'–';
+  $('kMin').textContent=Math.round(recent.reduce((a,s)=>a+s.durationMs,0)/60000);
+  $('kOk').textContent=recent.length?Math.round(100*recent.filter(s=>s.outcome==='handback').length/recent.length)+'%':'–';
+  $('kBill').textContent='€'+recent.reduce((a,s)=>a+(s.billed||0),0).toFixed(2);
+  $('rate').textContent=`Billed per started operator minute at €${d.rate.toFixed(2)}`;
+  $('online').textContent=d.robots.filter(r=>r.online).length+' online';
+  $('robots').innerHTML=d.robots.length?d.robots.map(r=>{const [label,cls]=STATUS[r.status]||[r.status,''];
+    return `<tr><td><b>${esc(r.name)}</b><br><small class="mute">${esc(r.model)}${r.site?' · '+esc(r.site):''} · <code>${esc(r.id)}</code></small></td>
+    <td><span class="pill ${cls}">${esc(label)}</span></td><td>${esc(r.operator||'')}</td>
+    <td style="white-space:nowrap"><button class="btn ghost small" data-key="${esc(r.id)}">New key</button> <button class="btn ghost small" data-del="${esc(r.id)}" data-name="${esc(r.name)}">Remove</button></td></tr>`}).join('')
+    :'<tr><td colspan="4" class="empty">Add your first robot above. You get a key to put on the robot.</td></tr>';
+  $('wcount').textContent=d.waiting.length;
+  const now=Date.now();
+  $('waiting').innerHTML=d.waiting.length?d.waiting.map(q=>`<div class="req"><b>${esc(q.name)}</b><small>${esc(q.reason)}</small><small>Waiting ${dur(now-q.createdAt)}</small></div>`).join(''):'<div class="empty">No robot is waiting.</div>';
+  $('sessions').innerHTML=d.sessions.length?d.sessions.slice(0,200).map(s=>{const [label,cls]=OUTCOME[s.outcome]||[s.outcome,''];
+    return `<tr><td>${when(s.startedAt)}</td><td>${esc(s.robotName)}</td><td>${esc(s.reason)}</td><td>${esc(s.operatorName)}</td>
+    <td class="num">${dur(s.waitedMs)}</td><td class="num">${dur(s.durationMs)}</td><td><span class="pill ${cls}">${esc(label)}</span></td>
+    <td class="num">€${(s.billed||0).toFixed(2)}</td><td><a href="/api/owner/episodes/${encodeURIComponent(s.episode)}" download>Download</a></td></tr>`}).join('')
+    :'<tr><td colspan="9" class="empty">No sessions yet. They appear here when an operator helps one of your robots.</td></tr>';
+}
+function showKey(id,key,title){
+  const origin=location.origin.replace(/^http/,'ws')+'/ws';
+  $('keybox').innerHTML=`<div class="keybox" role="status"><b>${esc(title)}</b>
+  <p style="margin:6px 0">Copy this now. It is shown only once. Put it on the robot as below.</p>
+  <pre>robot_id: ${esc(id)}\nrobot_key: ${esc(key)}\ndispatch_url: ${esc(origin)}</pre>
+  <small class="mute">For the ROS 2 agent, put these three lines in its parameter file. For the simulator: ROBOT_KEYS=${esc(id)}:${esc(key)} npm run sim</small>
+  <div style="margin-top:8px"><button class="btn small" id="copyKey">Copy</button> <button class="btn ghost small" id="hideKey">Done, hide it</button></div></div>`;
+  $('copyKey').onclick=()=>navigator.clipboard.writeText(`robot_id: ${id}\nrobot_key: ${key}\ndispatch_url: ${origin}`).then(()=>$('copyKey').textContent='Copied');
+  $('hideKey').onclick=()=>$('keybox').innerHTML='';
+}
+$('addForm').onsubmit=async e=>{e.preventDefault();$('err').textContent='';
+  try{const d=await api('POST','/api/owner/robots',{name:$('rName').value,model:$('rModel').value,site:$('rSite').value});
+    showKey(d.robot.id,d.key,`${d.robot.name} added`);$('addForm').reset();load()}catch(err){$('err').textContent=err.message}};
+$('robots').addEventListener('click',async e=>{const k=e.target.closest('[data-key]'),del=e.target.closest('[data-del]');$('err').textContent='';
+  try{
+    if(k){if(!confirm('Make a new key? The robot disconnects until you give it the new key.'))return;
+      const d=await api('POST',`/api/owner/robots/${k.dataset.key}/key`,{});showKey(k.dataset.key,d.key,'New key');load()}
+    if(del){if(!confirm(`Remove ${del.dataset.name}? It disconnects and can no longer ask for help. Past sessions stay in the list.`))return;
+      await api('DELETE',`/api/owner/robots/${del.dataset.del}`);load()}
+  }catch(err){$('err').textContent=err.message}});
+$('signout').onclick=async()=>{await fetch('/api/logout',{method:'POST'});location.href='/login.html'};
+fetch('/api/me').then(r=>r.ok?r.json():Promise.reject()).then(d=>{
+  if(d.user.role!=='owner'){location.href='/';return}
+  $('who').textContent=d.user.name;load();setInterval(()=>load().catch(()=>{}),3000)}).catch(()=>location.href='/login.html');
+}
+</script>
+</body>
+</html>
